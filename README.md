@@ -56,6 +56,8 @@ Azazel-Deception does **not** own:
 - hack-back, attacker-system compromise, arbitrary code delivery, or uncontrolled decoy egress
 - runtime LLM authority
 
+The [OpenCanary adapter ADR and operator runbook](docs/adr/0001-opencanary-observation.md) describe how an admitted environment imports local sensor observations.
+
 ## Authority: three different things
 
 Three things are easy to conflate. They are different in kind:
