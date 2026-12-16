@@ -1,0 +1,2 @@
+{"utc_time":"2026-12-01 01:02:03.000000","node_id":"lab-sensor","logtype":4002,"src_host":"192.0.2.20","src_port":41234,"dst_host":"198.51.100.20","dst_port":2222,"logdata":{"USERNAME":"synthetic-user","PASSWORD":"synthetic-secret","LOCALVERSION":"SSH-2.0-example"}}
+{"utc_time":"2026-12-01 01:02:02.000000","node_id":"lab-sensor","logtype":3000,"src_host":"2001:db8::20","src_port":41235,"dst_host":"2001:db8::22","dst_port":8080,"logdata":{"PATH":"/__azazel_canary__/synthetic-secret","USERAGENT":"synthetic-user"}}

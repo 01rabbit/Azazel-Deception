@@ -777,6 +777,30 @@ class DockerComposeAdapter:
                 events.append(json.loads(line))
         return events
 
+    def poll_opencanary(
+        self, environment_id: str, package: DeceptionPackage, placement: PlacementPlan,
+        source: Path, *, source_id: str, enabled: bool = False,
+    ) -> dict[str, int]:
+        """Import local sensor facts for the currently active placement, one bounded poll."""
+        from .opencanary import SCOPE_ID, poll_jsonl
+
+        if enabled is False:
+            return {"disabled": 1}
+        if enabled is not True or not SCOPE_ID.fullmatch(environment_id):
+            raise RuntimeGateError("invalid OpenCanary import configuration")
+        current = self.state.read(environment_id) or {}
+        if (current.get("state") != "active"
+                or current.get("package_digest") != package.package_digest
+                or current.get("package_id") != package.package_id
+                or placement.package_id != package.package_id
+                or placement.package_digest != package.package_digest
+                or current.get("node_id") != placement.node_id
+                or current.get("decision_id") != placement.edge_decision_id
+                or current.get("selected_tier") != placement.selected_tier):
+            raise RuntimeGateError("OpenCanary import requires a matching active placement")
+        observer = self.make_observer(environment_id, package, placement)
+        return poll_jsonl(observer, source, source_id=source_id, enabled=True)
+
     def export_observations(self, environment_id: str) -> list[dict[str, Any]]:
         """Return this environment's interaction observations only.
 
