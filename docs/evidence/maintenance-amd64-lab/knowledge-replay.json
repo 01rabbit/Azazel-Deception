@@ -1,0 +1,68 @@
+{
+  "source_sha256": "977c503aef6d2b864e3897c0d5456b887a4a5e56521012270fbe6424c1e0fbf3",
+  "http_statuses": [
+    202,
+    202,
+    202
+  ],
+  "real_capture": {
+    "rows": 6,
+    "missing": 0,
+    "events": {
+      "entry": 1,
+      "clue": 1,
+      "connected": 1,
+      "authenticated": 1,
+      "synthetic_file_read": 1,
+      "closed": 1
+    },
+    "sessions": {
+      "active": 1
+    }
+  },
+  "missing_command_test": {
+    "rows": 8,
+    "missing": 1,
+    "events": {
+      "entry": 1,
+      "clue": 1,
+      "connected": 2,
+      "closed": 2,
+      "authenticated": 2
+    },
+    "sessions": {
+      "incomplete": 1,
+      "authenticated_idle": 1
+    }
+  },
+  "repaired": {
+    "rows": 9,
+    "missing": 0,
+    "events": {
+      "entry": 1,
+      "clue": 1,
+      "connected": 2,
+      "closed": 2,
+      "authenticated": 2,
+      "synthetic_file_read": 1
+    },
+    "sessions": {
+      "active": 1,
+      "authenticated_idle": 1
+    }
+  },
+  "replay_duplicate_rows": 9,
+  "replay_new_rows": 0,
+  "identical_stored_rows": true,
+  "knowledge_replay_metadata": {
+    "observation_count": 9,
+    "ladder_layers_present": 3,
+    "distinct_confounders": 0,
+    "omitted_components": 0,
+    "saturated_resources": 0,
+    "config_hash": "e2cccdd01a4777e1ead5306983b82eb20a80daa22ff0968b8dfa9e5a10df7d65",
+    "suggested_posture": "sustained-engagement-observed",
+    "content_hash": "fc495956e17abfc580ef7469cbe60b302e67072c265daf96e8ef5f61edb8ee54"
+  },
+  "wire_marker_absent": true
+}

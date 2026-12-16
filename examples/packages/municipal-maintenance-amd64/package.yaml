@@ -1,0 +1,118 @@
+# Unsigned planning fixture. Resource budgets are provisional.
+schema_version: deception-package/v0.1
+package_id: municipal-maintenance-amd64
+package_version: 0.1.0
+package_digest: sha256:2fd23b2674d089111b5cafe8f9c9c9837370652560895cc687dae4f332fcf451
+narrative:
+  narrative_id: municipal-maintenance
+  purpose: Synthetic municipal intranet and maintenance shell observation scenario
+  environment_profile_id: municipal-public-health
+  synthetic_only: true
+  locale: ja-JP
+  timezone: Asia/Tokyo
+  engage_objective: collect
+  engage_approach: channel
+  engage_activities:
+  - expose_allowlisted_decoy
+  - record_interaction
+runtime_requirements:
+  architectures:
+  - amd64
+  runtime_adapter: docker_compose
+  minimum:
+    cpu_cores: 2
+    memory_mb: 1024
+    storage_mb: 2048
+    max_connections: 100
+    max_duration_seconds: 300
+  kvm_required: false
+  gpu_required: false
+  required_runtime_features:
+  - isolated_network
+  - resource_limits
+  required_profile_classes:
+  - static_linux
+maximum_budget:
+  cpu_cores: 4
+  memory_mb: 4096
+  storage_mb: 8192
+  max_connections: 500
+  max_duration_seconds: 600
+  bandwidth_kbps: 10000
+safety:
+  outbound_allowed: false
+  production_access: false
+  privileged_containers: false
+  host_network: false
+  runtime_socket_exposed_to_decoys: false
+  edge_control_access_from_decoys: false
+components:
+- component_id: intranet-web
+  required: true
+  image:
+    image: ghcr.io/01rabbit/azazel-deception-reference-web@sha256:c187c4ce32a244a45848bceee7ce9aa5c0146bd42e5dc0e03844e56083e2a043
+    manifest_digest: sha256:c187c4ce32a244a45848bceee7ce9aa5c0146bd42e5dc0e03844e56083e2a043
+    platforms:
+    - architecture: arm64
+      digest: sha256:a91395cf3b1de630917d05387585fe2783609f859961f5813c99e0ff7e89e6da
+    - architecture: amd64
+      digest: sha256:c5a93538074b500e3bc4e1b6387655aeb23c31e68e42c4370822cd92fc3160f8
+    provenance_ref: github-attestation:40368115
+    sbom_ref: oci-attached-spdx:ghcr.io/01rabbit/azazel-deception-reference-web@sha256:c187c4ce32a244a45848bceee7ce9aa5c0146bd42e5dc0e03844e56083e2a043
+    verified: true
+  privileged: false
+  host_network: false
+  read_only_rootfs: true
+  surfaces:
+  - surface_id: intranet-web-http
+    protocol: tcp
+    port: 8080
+    service: http
+- component_id: maintenance-ssh
+  required: false
+  image:
+    image: docker.io/cowrie/cowrie@sha256:c1eb55a0c1786fb7e29dad77b51974c50ddc8363c6fbcc876cdcfbd79bedf284
+    manifest_digest: sha256:c1eb55a0c1786fb7e29dad77b51974c50ddc8363c6fbcc876cdcfbd79bedf284
+    platforms:
+    - architecture: amd64
+      digest: sha256:2b99ade777711b59968144b65c2e51b2da0b79734faeec93b16d9cea11872248
+    provenance_ref: bootstrap:unverified-cowrie
+    sbom_ref: bootstrap:unverified-cowrie
+    verified: false
+  privileged: false
+  host_network: false
+  read_only_rootfs: true
+  surfaces:
+  - surface_id: maintenance-ssh-auth
+    protocol: tcp
+    port: 2222
+    service: ssh
+deployment_tiers:
+- tier_id: lite
+  minimum:
+    cpu_cores: 2
+    memory_mb: 1024
+    storage_mb: 2048
+    max_connections: 100
+    max_duration_seconds: 300
+  include_components:
+  - intranet-web
+- tier_id: standard
+  minimum:
+    cpu_cores: 4
+    memory_mb: 4096
+    storage_mb: 8192
+    max_connections: 500
+    max_duration_seconds: 300
+  include_components:
+  - intranet-web
+  - maintenance-ssh
+consistency:
+  report_id: maintenance-draft
+  fatal_contradictions: []
+  warnings:
+  - Planning only. Cowrie supply-chain evidence and scenario content are pending.
+  waivers: []
+credentials: []
+signer_ref: draft:unsigned
+signature_ref: draft:unsigned

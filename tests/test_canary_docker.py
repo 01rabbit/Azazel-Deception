@@ -8,20 +8,20 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
 import time
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 import yaml
 
-from azazel_fabric.deception_contracts import PlacementPlan
 from azazel_fabric.deception_integrity import canonical_package_signing_bytes
-from azazel_deception.credentials.canaries import CanaryRegistry, CanaryScope, record_canary_touch, synthetic_openapi
+from azazel_deception.credentials.canaries import CanaryScope
+from azazel_deception.runtime.web_canary import WebCanary
 from azazel_deception.package import load_package, parse_package
 from azazel_deception.planner import build_placement_plan
 from azazel_deception.runtime.compose import DockerComposeAdapter
@@ -150,7 +150,7 @@ def _cleanup_canary(adapter, environment, project, compose, marker, document, or
         raise CanaryCleanupError(original_error, errors) from original_error
 
 
-def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
+def _exercise_web_canary(tmp_path, *, write_failure=False):
     raw = load_package(PACKAGE)
     package = parse_package(raw)
     strict = strict_mode_requested()
@@ -165,6 +165,12 @@ def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
         planning_host, measured, boot = _host(), None, "fixture-boot"
     image = _run("image", "inspect", IMAGE)
     _require(image.returncode == 0, "pinned reference image must be prestaged; this test never pulls")
+    arch = json.loads(image.stdout)[0]["Architecture"]
+    controller = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine(), platform.machine())
+    daemon = _run("version", "--format", "{{.Server.Os}}/{{.Server.Arch}}")
+    _require(daemon.returncode == 0 and daemon.stdout.decode().strip() == "linux/" + arch
+             and controller == arch, "native controller/daemon/image mismatch")
+    planning_host["architecture"] = arch
     if strict:
         local_image = json.loads(image.stdout)[0]
         _require(local_image.get("Os") == "linux" and local_image.get("Architecture") == measured["daemon_platform"],
@@ -176,33 +182,13 @@ def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
     plan = build_placement_plan(raw, planning_host, "lite", edge_decision_id=decision_id)
     scope = CanaryScope(package.package_id, package.package_digest.removeprefix("sha256:"), environment, boot,
                         decision_id, "intranet-web-http")
-    registry = CanaryRegistry(scope)
-    now = lambda: datetime.now(timezone.utc).isoformat()
-    issued = document = marker = None
     marker_body = b'{"synthetic_marker":true}\n'
-    # Private host parent; bind only its readable leaf into the nonroot decoy.
     private = tmp_path / "private"
-    web, markers = _create_canary_directories(private)
-
-    def plant():
-        nonlocal marker
-        prepared = registry.issue(issued_at=now(), ttl_seconds=30)
-        prepared_document = synthetic_openapi(prepared).encode()
-        prepared_marker = markers / prepared.token
-        marker = prepared_marker  # cleanup knows the secret path even if planting fails
-        try:
-            (web / "openapi.json").write_bytes(prepared_document)
-            prepared_marker.write_bytes(marker_body)
-            for path in (web / "openapi.json", prepared_marker):
-                path.chmod(0o644)
-        except OSError:
-            pytest.fail("private canary artifact planting failed", pytrace=False)
-        return prepared, prepared_document, prepared_marker
-
-    if not strict:
-        issued, document, marker = plant()  # retain original fixture-mode timing
+    web, _ = _create_canary_directories(private)
+    canary = WebCanary(web, scope)
     config = private / "nginx.conf"
-    config.write_text(Path("runtime/compose/nginx.conf").read_text().replace("access_log /dev/stdout;", "access_log off;"))
+    template = Path("runtime/compose/nginx-canary.conf").read_text()
+    config.write_text(template)
     config.chmod(0o644)
     composed = yaml.safe_load(COMPOSE.read_text())
     service = composed["services"]["intranet-web"]
@@ -219,19 +205,16 @@ def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
         compose, tmp_path / "state", live_enabled=True,
         package_verifier=package_verifier, sbom_verifier=sbom_verifier,
         decision_authenticator=HmacDecisionAuthenticator(key),
-        require_authenticated_decisions=True, require_sbom_verification=True,
+        require_authenticated_decisions=True, require_sbom_verification=True, web_canary=canary,
     )
     project = adapter._project_name(environment)
     try:
         signed = sign_decision(_decision(raw, plan, decision_id=decision_id), key)
         activation = adapter.activate_environment(environment, raw, plan, signed)
         _require(activation["status"] == "active", "lab activation did not complete")
-        if strict:
-            # Real callbacks run again inside activation before decision use.
-            # Begin the actual 30s TTL only after their potentially slow work.
-            issued, document, marker = plant()
         container = _single_container_id(adapter, environment)
         inspected = _inspect(container)
+        _require(inspected["Image"] == json.loads(image.stdout)[0]["Id"], "running image differs from pin")
         if strict:
             actual_image = _run("image", "inspect", inspected["Image"])
             _require(actual_image.returncode == 0, "actual container image readback unavailable")
@@ -263,45 +246,44 @@ def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
                 break
             _require(time.monotonic() < deadline, "actual nginx readiness timed out")
             time.sleep(.1)
-        _require(body == document, "actual HTTP presentation bytes differ")
-        registry.present(issued.lure_id, scope=scope, evidence_ref="presentation:nginx", as_of=now())
-        status, body = _http(container, issued.local_path())
-        _require(status == 200 and body == marker_body, "actual HTTP marker status/body differs")
-        observer = adapter.make_observer(environment, package, PlacementPlan.model_validate(plan))
-        result = record_canary_touch(observer, registry, issued.token, scope=scope,
-                                    event_id="nginx-touch", evidence_ref="interaction:nginx", as_of=now())
-        _require(result["accepted"], "bounded nginx touch was not recorded")
+        path, = json.loads(body)["paths"]
+        _require(_http(container, "/")[0] == 404, "unexpected entry response")
+        _require(not export_observations(adapter.state, environment), "unexpected touch before marker request")
+        status, body = _http(container, path)
+        if write_failure:
+            _require(status == 503, "evidence loss must refuse the marker response")
+        else:
+            _require(status == 200 and body == marker_body, "actual HTTP marker status/body differs")
+            _require(_http(container, path) == (200, marker_body), "second actual touch failed")
         observations = export_observations(adapter.state, environment)
-        _require(len(observations) == 1, "expected one canonical interaction export")
-        _require(issued.token not in adapter.state.read_evidence_snapshot(environment), "token leaked into evidence")
-        # Real clock expiry AND physical removal: a registry-only rejection is insufficient.
-        expiration = datetime.fromisoformat(issued.expires_at)
-        while datetime.now(timezone.utc) < expiration:
-            time.sleep(.1)
-        try:
-            marker.unlink()
-        except OSError:
-            pytest.fail("expired marker removal failed", pytrace=False)
-        _require(_http(container, issued.local_path())[0] == 404, "expired marker remains HTTP-readable")
-        _require(not registry.touch(issued.token, scope=scope, event_id="expired", evidence_ref="expired:nginx", as_of=now())["accepted"],
-                 "expired token was accepted")
+        _require(len(observations) == (0 if write_failure else 2), "unexpected canonical export count")
+        _require(path.split("/")[-1] not in adapter.state.read_evidence_snapshot(environment), "token leaked into evidence")
+        if not write_failure:
+            time.sleep(canary.ttl_seconds)
+            _require(_http(container, path)[0] == 404, "expired marker remains HTTP-readable")
         logs = _run("logs", container)
-        _require(logs.returncode == 0 and issued.token.encode() not in logs.stdout + logs.stderr,
+        _require(logs.returncode == 0 and path.encode() not in logs.stdout + logs.stderr,
                  "token leaked into actual container logs")
         term = _termination(decision_id + "-termination")
         term["environment_id"] = environment
         adapter.terminate_environment(environment, sign_decision(term, key))
         _require(_project_containers(adapter, environment) == [] and _networks(project) == [],
                  "terminated container/network remains")
-        registry.reset(as_of=now())
         adapter.reset_environment(environment)
-        _require(not registry.touch(issued.token, scope=scope, event_id="reset", evidence_ref="reset:nginx", as_of=now())["accepted"],
-                 "reset token was accepted")
-        _require(not CanaryRegistry(scope).touch(issued.token, scope=scope, event_id="fresh", evidence_ref="fresh:nginx", as_of=now())["accepted"],
-                 "replacement registry accepted old token")
+        _require(not (web / "origin.sock").exists(), "origin remains after reset")
         _require(adapter.verify_evidence(environment) and export_observations(adapter.state, environment) == observations,
                  "reset failed to preserve canonical evidence")
         _require(adapter.collect_status(environment)["state"] == "absent", "runtime state remains after reset")
+        if write_failure:
+            terminal = adapter.state.read_evidence_snapshot(environment)
+            _require('"canary_observation_losses": 1' in terminal or
+                     '"canary_observation_losses":1' in terminal, "expected one recorded loss")
+            return
+        (tmp_path / "web-observations.json").write_text(json.dumps({
+            "environment_id": environment, "architecture": arch, "package_digest": package.package_digest,
+            "token_sha256": hashlib.sha256(path.rsplit("/", 1)[1].encode()).hexdigest(),
+            "before_marker": [], "after_reset": observations,
+        }, sort_keys=True))
         # Safe, explicit scope report; no token/document/path/log is serialized.
         (tmp_path / "canary-result.json").write_text(json.dumps({
             "production_admission": False,
@@ -314,21 +296,22 @@ def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
             "observations": len(observations), "teardown_readback": True,
         }, sort_keys=True))
     finally:
-        _cleanup_canary(adapter, environment, project, compose, marker, web / "openapi.json", sys.exc_info()[1])
+        try:
+            _cleanup_canary(adapter, environment, project, compose, None, web / "openapi.json", sys.exc_info()[1])
+        finally:
+            canary.stop()
+
+
+def test_real_nginx_canary_presentation_expiry_and_reset(tmp_path):
+    _exercise_web_canary(tmp_path)
 
 
 def test_canary_evidence_failure_still_removes_actual_container_and_network(tmp_path, monkeypatch):
-    class InjectedEvidenceFailure(OSError):
-        pass
-
     def unavailable(*args, **kwargs):
-        raise InjectedEvidenceFailure("injected evidence failure; no receipt")
+        raise OSError("injected evidence append failure")
 
-    monkeypatch.setattr(__name__ + ".record_canary_touch", unavailable)
-    # Injection occurs only after actual container inspect and both HTTP reads;
-    # the lifecycle function's finally independently inspects real teardown.
-    with pytest.raises(InjectedEvidenceFailure):
-        test_real_nginx_canary_presentation_expiry_and_reset(tmp_path)
+    monkeypatch.setattr("azazel_deception.runtime.observation.InteractionObserver.record", unavailable)
+    _exercise_web_canary(tmp_path, write_failure=True)
     _require(not (tmp_path / "canary-result.json").exists(), "failed run wrote a successful result")
     _require(not (tmp_path / "private/web/openapi.json").exists(), "failed run retained secret document")
     _require(not list((tmp_path / "private/web/__azazel_canary__").iterdir()), "failed run retained marker")

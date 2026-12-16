@@ -1,0 +1,10 @@
+{
+  "previous_session": "bea929d084ed",
+  "previous_session_absent": true,
+  "runtime_marker_absent": true,
+  "clue_restored": true,
+  "observations_sha256": "977c503aef6d2b864e3897c0d5456b887a4a5e56521012270fbe6424c1e0fbf3",
+  "architecture": "amd64",
+  "internal_network": true,
+  "host_ports_published": false
+}

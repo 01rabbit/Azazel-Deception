@@ -93,9 +93,25 @@ jobs:
         env:
           AZ06_EVIDENCE_OUT: artifacts/portability/${{ matrix.label }}.json
         run: bash scripts/dev/reference-compose-smoke.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[dev]'
+      - name: Verify native web canary lifecycle and retain minimized export
+        env:
+          AZAZEL_DECEPTION_DOCKER_TESTS: '1'
+        run: |
+          python -m pytest -q tests/test_canary_docker.py --basetemp="$RUNNER_TEMP/web-canary"
+          evidence="artifacts/portability/${{ matrix.label }}-web"
+          mkdir -p "$evidence"
+          # Only the successful run produces these minimized reports.
+          find "$RUNNER_TEMP/web-canary" -type f -name web-observations.json -exec cp {} "$evidence/" \;
+          find "$RUNNER_TEMP/web-canary" -type f -name canary-result.json -exec cp {} "$evidence/" \;
+          test -s "$evidence/web-observations.json"
+          test -s "$evidence/canary-result.json"
       - uses: actions/upload-artifact@v4
         with:
           name: az06-portability-${{ matrix.label }}
-          path: artifacts/portability/${{ matrix.label }}.json
+          path: artifacts/portability/
           if-no-files-found: error
           retention-days: 30

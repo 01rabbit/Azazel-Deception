@@ -1,0 +1,16 @@
+{
+  "package_digest": "sha256:baca710857669a1901afaf18f32c44f7b0d18a913c11dad6030a40aa8785de53",
+  "index_digest": "sha256:c187c4ce32a244a45848bceee7ce9aa5c0146bd42e5dc0e03844e56083e2a043",
+  "package_signature_verified": true,
+  "spdx_platform_binding_verified": true,
+  "cli_sha256": "56b8bbbb27b066ecb33dbef9a256dc9d1314adaeff0908a752feba6c34053b40",
+  "root_sha256": "b751601b8a079b8cbacff365715fa4f4dd769f90aed105cf517debc3903fcd91",
+  "platforms": {
+    "arm64": "sha256:a91395cf3b1de630917d05387585fe2783609f859961f5813c99e0ff7e89e6da",
+    "amd64": "sha256:c5a93538074b500e3bc4e1b6387655aeb23c31e68e42c4370822cd92fc3160f8"
+  },
+  "verifier_network_namespace_interfaces": [
+    "lo"
+  ],
+  "default_ipv4_routes": 0
+}
