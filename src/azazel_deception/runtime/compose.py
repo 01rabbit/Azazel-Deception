@@ -15,7 +15,10 @@ import subprocess
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .web_canary import WebCanary
 
 from azazel_fabric.deception_contracts import (
     DeceptionPackage,
@@ -79,7 +82,9 @@ class DockerComposeAdapter:
         decision_authenticator: DecisionAuthenticator | None = None,
         require_sbom_verification: bool = False,
         require_authenticated_decisions: bool = False,
+        web_canary: WebCanary | None = None,
     ) -> None:
+        self.web_canary = web_canary
         self.compose_file = Path(compose_file)
         self.state = RuntimeStateStore(state_root)
         self.package_verifier = package_verifier
@@ -354,6 +359,16 @@ class DockerComposeAdapter:
         self.validate_runtime_policy()
         self.validate_live_preflight(package, placement)
 
+        if self.web_canary is not None:
+            scope = self.web_canary.scope
+            surfaces = {s.surface_id for c in package.components if c.component_id in placement.component_ids
+                        for s in c.surfaces if s.service == "http"}
+            if (scope.surface_id not in surfaces or scope.environment_id != environment_id or scope.session_id != decision.decision_id
+                    or scope.package_id != package.package_id
+                    or scope.package_sha256 != package.package_digest.removeprefix("sha256:")
+                    or not self.require_authenticated_decisions):
+                raise RuntimeGateError("web canary admission mismatch")
+
         existing = self.state.read(environment_id)
         if existing and existing.get("state") not in {"reset", "terminated", "failed"}:
             raise RuntimeGateError("environment already has non-terminal runtime state")
@@ -398,6 +413,12 @@ class DockerComposeAdapter:
         }
         self.state.write(environment_id, state)
         self.state.append_evidence(environment_id, event.model_dump(mode="json"))
+        if self.web_canary is not None:
+            try:
+                self.web_canary.start(self.make_observer(environment_id, package, placement))
+            except Exception:
+                self.emergency_stop(environment_id, operator="runtime", reason="canary_start_failed")
+                raise
         return {"environment_id": environment_id, "status": "active", "live_execution": True}
 
     def shadow_activation(
@@ -540,6 +561,10 @@ class DockerComposeAdapter:
                 )
                 raise
 
+        canary_status = {}
+        if self.web_canary is not None and self.web_canary.scope.environment_id == environment_id:
+            canary_status = self.web_canary.stop()
+
         current["state"] = "terminated"
         current["terminated_at"] = _utcnow().isoformat()
         current["termination_decision_id"] = decision.decision_id
@@ -553,7 +578,7 @@ class DockerComposeAdapter:
             event_type="terminated",
             observed_at=_utcnow(),
             evidence_refs=list(decision.evidence_refs),
-            metadata={"decision_id": decision.decision_id, "reason": decision.reason},
+            metadata={"decision_id": decision.decision_id, "reason": decision.reason, **canary_status},
         )
         self.state.append_evidence(environment_id, event.model_dump(mode="json"))
         return {"environment_id": environment_id, "status": "terminated"}
@@ -620,6 +645,9 @@ class DockerComposeAdapter:
                 }
                 self.state.write(environment_id, failed)
                 raise
+
+        if self.web_canary is not None and self.web_canary.scope.environment_id == environment_id:
+            self.web_canary.stop()
 
         _emit("operator-kill-switch", "terminated")
         stopped = {
@@ -692,6 +720,9 @@ class DockerComposeAdapter:
             raise RuntimeGateError(
                 "active or failed environment must be terminated before reset"
             )
+
+        if self.web_canary is not None and self.web_canary.scope.environment_id == environment_id:
+            self.web_canary.stop()
 
         evidence = str(self.state.evidence_path(environment_id))
         reset_event = {

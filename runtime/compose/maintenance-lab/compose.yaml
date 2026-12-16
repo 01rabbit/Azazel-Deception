@@ -1,0 +1,39 @@
+x-isolation: &isolation
+  platform: linux/amd64
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  cpus: 0.5
+  pids_limit: 128
+  networks: [lab]
+services:
+  web:
+    <<: *isolation
+    image: ghcr.io/01rabbit/azazel-deception-reference-web@sha256:c187c4ce32a244a45848bceee7ce9aa5c0146bd42e5dc0e03844e56083e2a043
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./maintenance.json:/usr/share/nginx/html/maintenance.json:ro
+  maintenance:
+    <<: *isolation
+    image: cowrie/cowrie@sha256:c1eb55a0c1786fb7e29dad77b51974c50ddc8363c6fbcc876cdcfbd79bedf284
+    command:
+      - -c
+      - |
+        import os
+        from pathlib import Path
+        for name in ("log/cowrie", "lib/cowrie/tty", "lib/cowrie/downloads", "lib/cowrie/snapshots", "run"):
+            Path("var", name).mkdir(parents=True, exist_ok=True)
+        os.execvp("twistd", ["twistd", "-n", "--umask=0022", "--pidfile=", "--logger", "cowrie.python.logfile.stdoutLogger", "cowrie"])
+    environment:
+      COWRIE_HONEYPOT_HOSTNAME: maintenance
+      COWRIE_TELNET_ENABLED: "false"
+    volumes:
+      - ./etc:/cowrie/cowrie-git/etc:ro
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m
+      - /cowrie/cowrie-git/var:rw,nosuid,nodev,noexec,size=32m,uid=999,gid=999
+networks:
+  lab:
+    internal: true

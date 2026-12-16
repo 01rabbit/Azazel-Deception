@@ -1,0 +1,50 @@
+{
+  "http": [
+    "web-1  | 172.18.0.3 - - [15/Dec/2026:11:33:17 +0000] \"GET / HTTP/1.1\" 200 63 \"-\" \"Wget\"",
+    "web-1  | 172.18.0.3 - - [15/Dec/2026:11:33:17 +0000] \"GET /maintenance.json HTTP/1.1\" 200 70 \"-\" \"Wget\""
+  ],
+  "ssh": [
+    {
+      "timestamp": "2026-12-15T11:33:17.387067Z",
+      "eventid": "cowrie.session.connect",
+      "session": "bea929d084ed"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.387387Z",
+      "eventid": "cowrie.client.version",
+      "session": "bea929d084ed"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.388571Z",
+      "eventid": "cowrie.client.kex",
+      "session": "bea929d084ed"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.409591Z",
+      "eventid": "cowrie.login.success",
+      "session": "bea929d084ed"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.501819Z",
+      "eventid": "cowrie.session.params",
+      "session": "bea929d084ed"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.502192Z",
+      "eventid": "cowrie.command.input",
+      "session": "bea929d084ed",
+      "input": "cat /etc/issue"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.507017Z",
+      "eventid": "cowrie.log.closed",
+      "session": "bea929d084ed"
+    },
+    {
+      "timestamp": "2026-12-15T11:33:17.508331Z",
+      "eventid": "cowrie.session.closed",
+      "session": "bea929d084ed"
+    }
+  ],
+  "reply": "Debian GNU/Linux 12 \\n \\l"
+}

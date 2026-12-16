@@ -1,0 +1,20 @@
+{
+  "source_sha256": "461b54f1d88381997e2c86475dd536d12c19d4512eaa6645cd61c61eea2359c0",
+  "environment_id": "canary-lab-3ccb77a50b",
+  "package_digest": "sha256:baca710857669a1901afaf18f32c44f7b0d18a913c11dad6030a40aa8785de53",
+  "architecture": "amd64",
+  "touches_before_marker": 0,
+  "recorded_touches": 2,
+  "missing_after_partial": 1,
+  "missing_after_repair": 0,
+  "replay_new_rows": 0,
+  "http_statuses": [
+    202,
+    202,
+    202
+  ],
+  "advisory_metadata_identical": true,
+  "wire_and_storage_token_absent": true,
+  "admission": "exact_fixture_pin_and_synthetic_HMAC",
+  "genuine_edge_approval": false
+}

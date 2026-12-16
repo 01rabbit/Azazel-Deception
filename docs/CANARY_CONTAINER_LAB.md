@@ -22,41 +22,20 @@ changed. Existing real verifiers remain unavailable/fail-closed when their
 network/attestation prerequisites are absent; this test does not introduce an
 offline production trust mechanism.
 
-A generated test-only Compose mounts a synthetic web directory and nginx config
-read-only into the same reference component. It retains user 101, read-only
-rootfs, all capabilities dropped, no-new-privileges, existing CPU/memory/PID
-limits, one internal network and no host ports. Actual container/network inspect
-readback checks those settings and the read-only mounts. No runtime socket is
-mounted. The private host parent directory is mode 0700; only the two synthetic served
-directories are explicitly chmodded 0755 after creation so UID101 can traverse
-them even when the runner keeps umask 077. The private ancestor and runner umask
-are unchanged; the readable leaf alone is mounted into the decoy. Access logging is disabled before the first request.
+A generated Compose mounts the nginx configuration and a dedicated directory
+read-only. The admitted runtime serves only the synthetic document and marker
+through a Unix socket in that directory. The private parent restricts host
+access. The nginx worker runs as uid 101 on the internal network with no host
+ports, dropped capabilities and the existing resource limits. Nginx supplies
+its own request ID and forwards no client headers. Both services suppress path
+logging. Tokens stay in memory and expiry is checked on every GET.
 
-A separate `docker exec` client reads actual nginx HTTP status and body over
-container-local `127.0.0.1:8080`. The token-bearing path is passed over stdin,
-not host command arguments. Exact presentation bytes and marker status/body
-must match before the owning registry reports a presentation and projects the
-matched touch through the existing InteractionObserver and observation export.
-This is a controlled local client, not an unsolicited attacker-intake adapter.
-Real TTL expiry removes the served marker; another actual HTTP request must
-return 404, and the expired token must fail registry matching. The test waits
-approximately 30 seconds for real expiry rather than advancing a test clock.
-
-Actual container logs and the evidence chain must omit the token. The final
-result includes only status codes/counts and explicit
-`production_admission: false`; it contains no token, document, request path or
-raw logs. Signed termination must remove the container and network, registry
-reset must reject old tokens, and reset must preserve exported observations and
-an intact evidence chain. A replacement registry also rejects the old token.
-A separate failure test injects an evidence error after actual HTTP readback:
-it must produce no success result, independently confirm actual teardown and
-remove the secret artifacts. Every runtime exit path attempts project cleanup
-and independently checks for remaining containers/networks; cleanup failure
-fails the test. Compose teardown, independent container/network absence checks,
-marker removal and document removal are each attempted even if earlier steps
-fail. A failed marker unlink cannot skip document cleanup. Aggregate cleanup
-errors retain the original runtime error and individual failed steps; error
-messages omit secret filenames and raw artifact contents.
+The test client reads the document over HTTP, follows the link and checks the
+marker response. The runtime records the matched request through the existing
+InteractionObserver. After 30 seconds the same URL returns 404. Termination
+removes the origin and resets the registry. Runtime reset preserves the export
+and the evidence chain. The failure case refuses the marker response when
+evidence cannot be recorded and independently checks resource teardown.
 
 These are local container/static-canary plumbing checks. They do not certify
 production package trust, Edge routing, protected-network isolation, independent
@@ -110,7 +89,7 @@ canary issuance or activation. The adapter then runs those same actual
 callbacks again through its existing strict activation gates before consuming
 the synthetic decision or starting nginx. The private web directory/config are
 prepared before activation, with access logging disabled. In strict mode the
-30-second token TTL starts and the files are planted only **after** successful
+30-second token TTL starts and the in-memory origin is available only **after** successful
 activation, so cryptographic verification cannot silently consume their TTL.
 A missing or rejected input cannot bind/start a decoy or consume the decision.
 
@@ -144,3 +123,42 @@ protected-host isolation/escape, SBOM content policy, runtime image attestation,
 efficacy and hardware/HIL remain open. An actual root-run result must be retained
 before claiming strict-container execution passed. Pure refusal/host-readback
 unit tests use no Docker start and make no cryptographic-positive claim.
+
+### Native fixture replay through Knowledge
+
+The Docker regression now requests the marker twice. Before the first request
+it verifies an empty AZ-06 export. After expiry and reset it verifies exactly
+two retained observations. The native portability matrix runs this fixture
+on both Linux architectures and archives only the minimized export and
+lifecycle report. Strict offline verification uses its separate VM prerequisites.
+
+To replay a saved pair of reports, use the Knowledge Python environment with
+the Edge and Knowledge checkouts beside this repository:
+
+```sh
+python scripts/dev/maintenance_replay.py --web-export docs/evidence/web-canary-amd64/web-observations.json
+```
+
+The drill starts a disposable loopback Knowledge API and worker, submits one
+of the two exported observations via the Edge client, then submits the full
+export twice. It checks the missing source ID, stored rows, advisory metadata
+and the absence of the original token from Edge POST bodies and Knowledge
+rows using its SHA-256 fingerprint. The checked-in [amd64 result](evidence/web-canary-amd64/knowledge-replay.json)
+used fixture admission and a synthetic Edge decision. Its scope is delivery
+of the runtime-generated facts. No protected-host routing or HIL is exercised.
+
+### Detached offline verification of the reference artifacts
+
+The [offline verification result](evidence/web-canary-amd64/offline-supply-chain.json)
+covers the canonical municipal-linux-v1 payload and both platform-specific
+SPDX bindings. Public bundles, the GitHub CLI v2.96.0 Linux amd64 release
+(archive checked against its published checksum), the CLI trusted-root snapshot
+and the digest-addressed OCI graph were staged online. The repository's
+OfflineGitHubAttestationPackageVerifier and OfflineGitHubSbomVerifier were
+then invoked in a read-only Linux amd64 container with a writable private
+verification directory and Docker network mode `none`. Only loopback was
+visible, with zero IPv4 default routes. The report records the CLI/root pins
+used for this lab run. See [package preparation](OFFLINE_PACKAGE_VERIFICATION.md)
+and [SPDX verification](OFFLINE_SBOM_VERIFICATION.md) for the artifact and policy
+requirements. This standalone verification did not activate a workload and
+does not change the fixture admission recorded by the earlier replay.
