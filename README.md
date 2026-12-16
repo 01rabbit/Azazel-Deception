@@ -35,7 +35,6 @@ Initial portability target:
 Implemented today: host capability discovery, fail-closed package validation with a normalize-first canonical content digest, deterministic non-executing placement planning, a synthetic Linux reference package on an immutable multi-architecture image digest, isolated Compose assets with a static isolation policy, a gated Compose lifecycle adapter (default-off), a tamper-evident evidence chain, authenticated one-shot Edge decision handling, an operator kill switch, an Edge shadow/replay boundary, native ARM64/AMD64 portability CI, tests, and safety/integration documentation. These are software properties; they are not field or HIL certification.
 
 Local canary preparation and its remaining runtime gates: [local canaries](docs/local-canaries.md).
-Optional OpenCanary JSONL sensor placement and operation: [ADR 0001](docs/adr/0001-opencanary-observation.md).
 
 ## Responsibility boundary
 
@@ -56,6 +55,8 @@ Azazel-Deception does **not** own:
 - unrestricted autonomous planning
 - hack-back, attacker-system compromise, arbitrary code delivery, or uncontrolled decoy egress
 - runtime LLM authority
+
+The [OpenCanary adapter ADR and operator runbook](docs/adr/0001-opencanary-observation.md) describe how an admitted environment imports local sensor observations.
 
 ## Authority: three different things
 
