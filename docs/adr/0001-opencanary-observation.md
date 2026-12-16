@@ -30,3 +30,9 @@ OpenCanary supports multiple protocols; the first projection admits HTTP 3000–
 6. Only the UTC time, protocol, log type, address families and destination port survive projection alongside trusted environment context. Source and destination addresses are syntax-checked, not authenticated. No username, password, URL, session token, original client string or raw logdata enters AZ-06 evidence. Session linkage is unknown in the admitted format. A credential attempt is recorded as an attempt regardless of its outcome. Source-record digests are linkable metadata and should use the evidence retention policy.
 
 Run `python -m pytest -q tests/test_opencanary.py` to exercise the version-shaped synthetic fixture, restart, rotation, partial lines, overload, provenance and privacy boundaries. Fixture tests establish software behavior only.
+
+## Edge/Knowledge acceptance check
+
+Local interoperability check used Edge `11b4fdf9` and Knowledge `ca896c65` with a disposable Knowledge HTTP API, worker and database. Two freshly generated synthetic SSH/HTTP records in the fixture format produced two AZ-06 observations. Sending the batch twice through the Edge Knowledge client left two stored rows, identical advisory metadata and zero extra rows. The configured fixture username, password, raw addresses and canary URL prefix were absent in both HTTP bodies and stored rows.
+
+The frozen December 1 fixture was also submitted unchanged on December 16. The API accepted delivery but the Knowledge worker rejected both rows under its ±48-hour timestamp window. Inspect the worker result and stored observation IDs when checking delivery. Preserve the original sensor time; use a controlled clock for historical replay or generate fresh synthetic events for a live-ingress test.
