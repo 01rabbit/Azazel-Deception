@@ -20,7 +20,7 @@ from pathlib import Path
 from azazel_fabric.deception_contracts import InteractionObservation
 
 ROOT = Path(__file__).resolve().parents[2]
-WORK = ROOT.parent
+WORK = Path(os.environ.get("AZ06_INTEROP_ROOT", ROOT.parent)).resolve()
 sys.path.insert(0, str(WORK / "Azazel-Edge/py"))
 from azazel_edge.deception_effectiveness_client import EffectivenessAdvisoryReader, KnowledgeAuthConfig, KnowledgeIngestClient
 

@@ -109,6 +109,26 @@ jobs:
           find "$RUNNER_TEMP/web-canary" -type f -name canary-result.json -exec cp {} "$evidence/" \;
           test -s "$evidence/web-observations.json"
           test -s "$evidence/canary-result.json"
+      - uses: actions/checkout@v4
+        with:
+          repository: 01rabbit/Azazel-Edge
+          ref: 11b4fdf9b3417897677b9f9bb5130359dedfcc47
+          path: .interop/Azazel-Edge
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: 01rabbit/Azazel-Knowledge
+          ref: ca896c6515e2713a9f5137c3658c22f34602b535
+          path: .interop/Azazel-Knowledge
+          persist-credentials: false
+      - name: Replay the native export through Edge and Knowledge
+        env:
+          AZ06_INTEROP_ROOT: ${{ github.workspace }}/.interop
+        run: |
+          python -m pip install -e './.interop/Azazel-Knowledge[api]'
+          evidence="artifacts/portability/${{ matrix.label }}-web"
+          python scripts/dev/maintenance_replay.py --web-export "$evidence/web-observations.json" > "$evidence/knowledge-replay.json"
+          cat "$evidence/knowledge-replay.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: az06-portability-${{ matrix.label }}
